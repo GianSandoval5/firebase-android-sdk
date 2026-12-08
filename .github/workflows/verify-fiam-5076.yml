@@ -1,0 +1,32 @@
+name: Verify FIAM cancelled image targets
+on:
+  push:
+    branches: [ci/verify-fiam-cancelled-targets-5076]
+permissions:
+  contents: read
+jobs:
+  android-unit:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    env:
+      FIREBASE_CI: '1'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Set up JDK 17
+        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654
+        with:
+          java-version: '17'
+          distribution: temurin
+      - name: Fetch exact baseline
+        run: git fetch --depth 1 https://github.com/firebase/firebase-android-sdk.git f82c37e0a7ef36fd05f3e6cbdf31264e6b50f324
+      - name: Verify upstream regression, module checks and formatting
+        run: python3 verification/verify_fiam_5076.py
+      - name: Preserve logs and upstream JUnit XML
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: fiam-cancelled-targets-evidence
+          path: verification-results
+          retention-days: 90
