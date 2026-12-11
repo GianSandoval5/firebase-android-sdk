@@ -1,5 +1,8 @@
 # Unreleased
 
+- [fixed] Fixed unbounded gauge memory growth after the maximum session
+  duration in apps that stay in the foreground. (#8924)
+
 - [fixed] Fixed an `UnsupportedOperationException` crash that could occur when
   a network request was completed on two threads at the same time, for example
   when an SDK calls `HttpURLConnection.disconnect()` from a network callback.
