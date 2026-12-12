@@ -1,4 +1,4 @@
-// Copyright 2020 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -136,7 +136,7 @@ public final class FirebaseMessagingAutoInitThreadTest {
   @Test
   public void enableAutoInit_cachedLegacyToken_doesNotFetchFid() throws Exception {
     manifestMetadata().putBoolean("firebase_messaging_installation_id_enabled", false);
-    createMessaging("legacy-token");
+    createMessaging("legacy-registration-token-longer-than-22-characters");
 
     messaging.setAutoInitEnabled(true);
     runInitTasksOnWorker();
