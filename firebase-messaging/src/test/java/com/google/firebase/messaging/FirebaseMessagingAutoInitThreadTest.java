@@ -14,14 +14,10 @@
 package com.google.firebase.messaging;
 
 import static com.google.common.truth.Truth.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.robolectric.Shadows.shadowOf;
@@ -36,6 +32,7 @@ import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
 import com.google.firebase.events.Subscriber;
 import com.google.firebase.installations.FirebaseInstallationsApi;
+import com.google.firebase.messaging.testing.FakeScheduledExecutorService;
 import com.google.firebase.messaging.testing.FirebaseIidRoboTestHelper;
 import com.google.firebase.messaging.testing.MessagingTestHelper;
 import java.util.Queue;
@@ -58,12 +55,16 @@ public final class FirebaseMessagingAutoInitThreadTest {
   private final Queue<Runnable> initTasks = new ConcurrentLinkedQueue<>();
   private final FirebaseInstallationsApi installations = mock(FirebaseInstallationsApi.class);
   private final GmsRpc rpc = mock(GmsRpc.class);
+  private final FakeScheduledExecutorService syncTasks = new FakeScheduledExecutorService();
   private Application context;
   private FirebaseApp app;
   private FirebaseMessaging messaging;
 
   @Before
   public void setUp() {
+    synchronized (FirebaseMessaging.class) {
+      FirebaseMessaging.syncExecutor = syncTasks;
+    }
     context = ApplicationProvider.getApplicationContext();
     FirebaseIidRoboTestHelper.addGmsCorePackageInfo();
     FirebaseApp.clearInstancesForTest();
@@ -86,6 +87,9 @@ public final class FirebaseMessagingAutoInitThreadTest {
 
   @After
   public void tearDown() {
+    synchronized (FirebaseMessaging.class) {
+      FirebaseMessaging.syncExecutor = null;
+    }
     FirebaseMessaging.clearStoreForTest();
     FirebaseApp.clearInstancesForTest();
   }
@@ -101,7 +105,7 @@ public final class FirebaseMessagingAutoInitThreadTest {
     verify(installations, never()).getId();
     runInitTasksOnWorker();
     verify(installations, atLeastOnce()).getId();
-    verify(messaging, never()).enqueueTaskWithDelaySeconds(any(Runnable.class), anyLong());
+    assertThat(syncTasks.isEmpty()).isTrue();
   }
 
   @Test
@@ -114,7 +118,7 @@ public final class FirebaseMessagingAutoInitThreadTest {
     verify(installations, never()).getId();
     runInitTasksOnWorker();
     verify(installations, atLeastOnce()).getId();
-    verify(messaging).enqueueTaskWithDelaySeconds(any(Runnable.class), anyLong());
+    assertThat(syncTasks.hasNextScheduledTask()).isTrue();
   }
 
   @Test
@@ -126,7 +130,7 @@ public final class FirebaseMessagingAutoInitThreadTest {
 
     assertThat(messaging.isAutoInitEnabled()).isFalse();
     verify(installations, never()).getId();
-    verify(messaging, never()).enqueueTaskWithDelaySeconds(any(Runnable.class), anyLong());
+    assertThat(syncTasks.isEmpty()).isTrue();
   }
 
   @Test
@@ -139,7 +143,7 @@ public final class FirebaseMessagingAutoInitThreadTest {
 
     assertThat(messaging.isAutoInitEnabled()).isTrue();
     verify(installations, never()).getId();
-    verify(messaging, never()).enqueueTaskWithDelaySeconds(any(Runnable.class), anyLong());
+    assertThat(syncTasks.isEmpty()).isTrue();
   }
 
   private Bundle manifestMetadata() {
@@ -151,10 +155,8 @@ public final class FirebaseMessagingAutoInitThreadTest {
     Metadata metadata = mock(Metadata.class);
     when(metadata.getAppVersionCode()).thenReturn("appVersion");
     new Store(context).saveToken("", Metadata.getDefaultSenderId(app), token, "appVersion");
-    messaging = spy(new FirebaseMessaging(app, null, () -> null, mock(Subscriber.class),
-        metadata, rpc, installations, Runnable::run, initTasks::add, Runnable::run));
-    // Observe scheduling without starting a network sync in these cached-registration tests.
-    doNothing().when(messaging).enqueueTaskWithDelaySeconds(any(Runnable.class), anyLong());
+    messaging = new FirebaseMessaging(app, null, () -> null, mock(Subscriber.class),
+        metadata, rpc, installations, Runnable::run, initTasks::add, Runnable::run);
   }
 
   private void runInitTasksOnWorker() throws Exception {
